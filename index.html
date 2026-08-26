@@ -160,10 +160,11 @@ const CONFIG = {
      Drop PNGs (transparent background) in an "assets" folder and name them here.
      Anything left "" keeps the built-in drawn version. See ART-PROMPTS.md.      */
   ART: {
-    luna:    "",     // full character holding the brush overhead. Tall PNG, brush fan at the very top edge.
-    sparkle: "",     // the falling moonlight, square PNG
-    compact: "",     // the +3 bonus compact, square PNG
-    smudge:  "",     // the hazard, square PNG
+    luna:    "assets/luna.webp",     // full character holding the brush overhead. Tall, brush fan at the very top edge.
+    sparkle: "assets/sparkle.webp",  // the falling moonlight, square
+    compact: "assets/compact.webp",  // the +3 bonus compact, square
+    smudge:  "assets/smudge.webp",   // the hazard, square
+    ground:  "assets/ground.webp",   // horizon silhouette along the bottom, wide strip
     pixel:   false   // true = crisp pixel-art scaling (no smoothing)
   },
   LUNA_SCALE: 1,     // nudge her size if the PNG's proportions differ
@@ -595,7 +596,7 @@ function drawLuna(){
 
   /* a supplied PNG replaces the whole drawn character */
   if (ART.luna){
-    const w = 92 * (CONFIG.LUNA_SCALE || 1);
+    const w = player.w * (CONFIG.LUNA_SCALE || 1);
     const h = w * (ART.luna.naturalHeight / ART.luna.naturalWidth);
     ctx.save();
     ctx.rotate(player.tilt * 0.5);
@@ -734,6 +735,18 @@ function drawLuna(){
   ctx.restore();
 }
 
+/* the horizon she stands on — only if the PNG is there */
+function drawGround(){
+  const im = ART.ground;
+  if (!im) return;
+  const w = W;
+  const h = w * (im.naturalHeight / im.naturalWidth);
+  ctx.save();
+  ctx.globalAlpha = 0.92;
+  ctx.drawImage(im, 0, H - h * 0.86, w, h);
+  ctx.restore();
+}
+
 /* ------------------------------------------------------------ scene --- */
 function draw(){
   ctx.save();
@@ -769,11 +782,13 @@ function draw(){
     ctx.fill();
   }
 
+  drawGround();
+
   for (const it of items){
     ctx.save();
     ctx.translate(it.x, it.y);
     if (it.bad)         ART.smudge  ? sprite(ART.smudge,  it.r * 2.8, it.spin) : drawSmudge(it.r, it.spin);
-    else if (it.bonus)  ART.compact ? sprite(ART.compact, it.r * 2.4, it.spin * 0.3) : drawCompact(it.r, it.spin);
+    else if (it.bonus)  ART.compact ? sprite(ART.compact, it.r * 2.9, it.spin * 0.3) : drawCompact(it.r, it.spin);
     else                ART.sparkle ? sprite(ART.sparkle, it.r * 3.0, it.spin) : drawSparkle(it.r, it.spin);
     ctx.restore();
   }
