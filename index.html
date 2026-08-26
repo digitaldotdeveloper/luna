@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0a0715">
+<title>Luna</title>
+
+<!-- what shows in the chat bubble when you send the link -->
+<meta property="og:title" content="The moon went out.">
+<meta property="og:description" content="I need you to get it back. One thumb, one minute.">
+<meta property="og:type" content="website">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@1,9..144,400;1,9..144,600&family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
+
+<style>
+  :root{
+    --ink:#f3ecff;
+    --dim:#b0a2c8;
+    --gold:#ffe3ab;
+    --rose:#ff9ec0;
+    --sab: env(safe-area-inset-bottom, 0px);
+    --sat: env(safe-area-inset-top, 0px);
+  }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body{
+    margin:0; padding:0; height:100%; width:100%;
+    overflow:hidden; overscroll-behavior:none;
+    background:#0a0715; color:var(--ink);
+    font-family:'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    user-select:none; -webkit-user-select:none; touch-action:none;
+  }
+  canvas{ display:block; position:fixed; inset:0; width:100%; height:100%; }
+
+  #hud{
+    position:fixed; top:calc(var(--sat) + 16px); left:0; right:0;
+    display:flex; justify-content:space-between; align-items:center;
+    padding:0 20px; pointer-events:none; z-index:5;
+    opacity:0; transition:opacity .4s ease;
+  }
+  #hud.on{ opacity:1; }
+  #score{ font-weight:800; font-size:15px; letter-spacing:.5px; color:var(--dim); }
+  #score b{ font-size:22px; color:var(--gold); font-variant-numeric:tabular-nums; margin-left:6px; }
+  #lives{ display:flex; gap:8px; }
+  .life{ width:11px; height:11px; border-radius:50%; background:var(--rose);
+         box-shadow:0 0 14px rgba(255,158,192,.8); transition:all .3s ease; }
+  .life.gone{ background:transparent; box-shadow:none; border:1.5px solid rgba(255,255,255,.2); }
+
+  #toast{
+    position:fixed; left:0; right:0; top:38%; text-align:center; z-index:6;
+    font-family:'Fraunces', Georgia, serif; font-style:italic; font-size:27px;
+    line-height:1.35; padding:0 36px; pointer-events:none; color:#fff;
+    opacity:0; transform:translateY(10px); transition:opacity .5s ease, transform .5s ease;
+    text-shadow:0 2px 26px rgba(0,0,0,.7);
+  }
+  #toast.on{ opacity:1; transform:translateY(0); }
+
+  .screen{
+    position:fixed; inset:0; z-index:10;
+    display:flex; flex-direction:column; align-items:center; justify-content:flex-start;
+    text-align:center; padding:calc(var(--sat) + 9vh) 30px calc(40px + var(--sab));
+    background:radial-gradient(120% 70% at 50% 30%, rgba(10,7,21,.35), rgba(10,7,21,.9) 75%);
+    opacity:0; pointer-events:none; transition:opacity .5s ease;
+  }
+  .screen.on{ opacity:1; pointer-events:auto; }
+  .screen h1{
+    font-family:'Fraunces', Georgia, serif; font-style:italic; font-weight:600;
+    font-size:clamp(34px,10vw,52px); margin:0 0 16px; line-height:1.1;
+    text-shadow:0 2px 40px rgba(0,0,0,.6);
+  }
+  .screen p{ margin:0 0 10px; font-size:16.5px; line-height:1.6; color:var(--dim); max-width:20em;
+             text-shadow:0 1px 20px rgba(0,0,0,.7); }
+  .screen p.lead{ color:var(--ink); font-size:17.5px; }
+
+  .btn{
+    margin-top:26px; border:0; cursor:pointer;
+    font-family:'Nunito',sans-serif; font-weight:800; font-size:17px; letter-spacing:.3px;
+    color:#2a1a3d; background:linear-gradient(180deg,#ffeec7,#f5cf8e);
+    padding:16px 44px; border-radius:999px;
+    box-shadow:0 10px 34px rgba(245,207,142,.3), inset 0 1px 0 rgba(255,255,255,.7);
+    transition:transform .12s ease;
+  }
+  .btn:active{ transform:scale(.96); }
+  .btn.ghost{
+    background:transparent; color:var(--dim); box-shadow:none;
+    border:1.5px solid rgba(255,255,255,.2); padding:14px 32px; font-size:15px;
+  }
+  .hint{ margin-top:22px; font-size:13.5px; color:#7d6f9a; letter-spacing:.5px; }
+  @keyframes breathe{ 0%,100%{opacity:.45} 50%{opacity:1} }
+  .breathe{ animation:breathe 2.4s ease-in-out infinite; }
+
+  #answers{ display:flex; gap:14px; align-items:center; margin-top:28px; flex-wrap:wrap; justify-content:center; }
+  #doneBtn{ font-size:27px; line-height:1; padding:14px 34px; }
+  #reply{ margin-top:24px; font-family:'Fraunces',Georgia,serif; font-style:italic;
+          font-size:20px; color:var(--gold); opacity:0; transition:opacity .7s ease;
+          min-height:1.4em; padding:0 20px; line-height:1.45; }
+  #reply.on{ opacity:1; }
+
+  #mute{
+    position:fixed; right:14px; bottom:calc(14px + var(--sab)); z-index:11;
+    width:40px; height:40px; border-radius:50%; border:1px solid rgba(255,255,255,.14);
+    background:rgba(255,255,255,.05); color:var(--dim); font-size:16px; line-height:1;
+    display:flex; align-items:center; justify-content:center; cursor:pointer;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="c"></canvas>
+
+<div id="hud">
+  <div id="score">moonlight<b>0</b></div>
+  <div id="lives"><i class="life"></i><i class="life"></i><i class="life"></i></div>
+</div>
+
+<div id="toast"></div>
+
+<div class="screen on" id="s-start">
+  <h1 id="startTitle">hey, Luna.</h1>
+  <p class="lead" id="startLead">The moon went out.<br>It needs its highlight back.</p>
+  <p id="startSub">Catch the light on your brush.<br>Dodge the smudges.</p>
+  <button class="btn" id="playBtn">start</button>
+  <div class="hint breathe">one thumb — slide anywhere</div>
+</div>
+
+<div class="screen" id="s-over">
+  <h1 id="overTitle">it went dark.</h1>
+  <p class="lead" id="overLine"></p>
+  <button class="btn" id="retryBtn">again</button>
+</div>
+
+<div class="screen" id="s-win">
+  <h1 id="winTitle"></h1>
+  <p class="lead" id="winBody"></p>
+  <div id="answers">
+    <button class="btn" id="doneBtn">🌙</button>
+  </div>
+  <div id="reply"></div>
+</div>
+
+<button id="mute" aria-label="sound">♪</button>
+
+<script>
+/* =========================================================================
+   EDIT THIS BLOCK ONLY — everything personal lives here.
+   ========================================================================= */
+const CONFIG = {
+  NAME: "Luna",
+
+  /* ---- her character ---- */
+  HAIR:       "long",       // "long" | "wavy" | "bun" | "short"
+  HAIR_COLOR: "#2e1d33",    // try "#4a2a22" brown, "#1c1420" black, "#6b3a2a" auburn
+  SKIN:       "#e6b394",    // try "#f0c9ad" fair, "#c98d68" tan, "#8d5a3c" deep
+  DRESS:      "#b678a8",    // her top / dress
+  BLUSH:      true,
+
+  /* ---- optional art ----
+     Drop PNGs (transparent background) in an "assets" folder and name them here.
+     Anything left "" keeps the built-in drawn version. See ART-PROMPTS.md.      */
+  ART: {
+    luna:    "",     // full character holding the brush overhead. Tall PNG, brush fan at the very top edge.
+    sparkle: "",     // the falling moonlight, square PNG
+    compact: "",     // the +3 bonus compact, square PNG
+    smudge:  "",     // the hazard, square PNG
+    pixel:   false   // true = crisp pixel-art scaling (no smoothing)
+  },
+  LUNA_SCALE: 1,     // nudge her size if the PNG's proportions differ
+
+  /* ---- difficulty ---- */
+  GOAL: 20,                 // moonlight needed for a full moon. 15 = easier.
+
+  /* ---- lines that appear as she plays (one every 4) ---- */
+  LINES: [
+    "there it is.",
+    "you've got steady hands.",
+    "half a moon already.",
+    "almost full —",
+    "one more."
+  ],
+
+  /* ---- the ending ---- */
+  WIN_TITLE: "Full moon.",
+  WIN_BODY:  "Figures. It's named after you.",
+
+  END_LABEL: "🌙",
+  END_REPLY: "goodnight, Luna.<br>thanks for fixing the sky. 💛",
+
+  OVER_TITLE: "it went dark.",
+  OVER_LINE:  "The moon's patient. It'll wait for you.",
+
+  /* ---- your number, country code first, digits only, no "+" ----
+     e.g. "9665xxxxxxxx" — after the last line lands, WhatsApp opens with the
+     message below already typed, so all she does is hit send.
+     Leave "" and it simply ends on the line.                               */
+  WHATSAPP: "",
+  WHATSAPP_TEXT: "full moon. 🌕"
+};
+/* ===================== end of the editable part ========================== */
+
+
+/* ---------------------------------------------------------------- setup */
+const cv  = document.getElementById('c');
+const ctx = cv.getContext('2d', { alpha:false });
+let W = 0, H = 0, DPR = 1, SC = 1;
+
+const player = { x:0, y:0, w:96, tx:0, tilt:0 };
+let moon = { x:0, y:0, r:60 };
+
+function resize(){
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  cv.width  = Math.round(W * DPR);
+  cv.height = Math.round(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+  SC = Math.max(0.7, Math.min(1.05, H / 780));
+  player.w = 92 * SC;
+  player.y = H - 22 - safeBottom() - 174 * SC;      // y = the brush's catch line
+
+  moon.r = Math.min(W * 0.19, 70);
+  moon.x = W / 2;
+  moon.y = Math.max(moon.r + 46, H * 0.17);
+
+  buildBackdrop();
+}
+function safeBottom(){
+  return parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sab')) || 0;
+}
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', () => setTimeout(resize, 250));
+if (window.visualViewport) window.visualViewport.addEventListener('resize', () => resize());
+
+/* ---------------------------------------------------------------- audio */
+let AC = null, muted = false;
+function audio(){
+  if (!AC){ try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch(e){} }
+  if (AC && AC.state === 'suspended') AC.resume();
+  return AC;
+}
+function beep(freq, dur = 0.14, type = 'triangle', gain = 0.16){
+  if (muted) return;
+  const ac = audio(); if (!ac) return;
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(0, ac.currentTime);
+  g.gain.linearRampToValueAtTime(gain, ac.currentTime + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + dur);
+  o.connect(g); g.connect(ac.destination);
+  o.start(); o.stop(ac.currentTime + dur + 0.02);
+}
+const SCALE = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.7, 1318.5];
+document.getElementById('mute').onclick = e => {
+  e.stopPropagation();
+  muted = !muted;
+  e.currentTarget.textContent = muted ? '♩' : '♪';
+  e.currentTarget.style.color = muted ? '#6a5f80' : '';
+};
+function buzz(ms){ if (navigator.vibrate) try { navigator.vibrate(ms); } catch(e){} }
+
+/* ----------------------------------------------------------------- art */
+/* Any PNG named in CONFIG.ART replaces the drawn version. Missing or
+   broken files just fall back silently, so the game never breaks.        */
+const ART = {};
+(function loadArt(){
+  for (const key in CONFIG.ART){
+    const src = CONFIG.ART[key];
+    if (typeof src !== 'string' || !src) continue;
+    const im = new Image();
+    im.onload = () => { if (im.naturalWidth) ART[key] = im; };
+    im.src = src;
+  }
+})();
+function sprite(img, w, rot){
+  const h = w * (img.naturalHeight / img.naturalWidth);
+  ctx.save();
+  if (CONFIG.ART.pixel) ctx.imageSmoothingEnabled = false;
+  if (rot) ctx.rotate(rot);
+  ctx.drawImage(img, -w / 2, -h / 2, w, h);
+  ctx.restore();
+}
+
+/* ------------------------------------------------------------- backdrop */
+let stars = [], clouds = [];
+function buildBackdrop(){
+  stars = [];
+  const n = Math.round((W * H) / 7000);
+  for (let i = 0; i < n; i++){
+    stars.push({
+      x: Math.random() * W, y: Math.random() * H,
+      r: Math.random() * 1.2 + 0.3,
+      a: Math.random() * 0.55 + 0.15,
+      tw: Math.random() * 6.28, sp: Math.random() * 1.8 + 0.4
+    });
+  }
+  clouds = [];
+  for (let i = 0; i < 5; i++){
+    clouds.push({
+      x: Math.random() * W, y: H * (0.06 + Math.random() * 0.55),
+      w: W * (0.4 + Math.random() * 0.6), h: 30 + Math.random() * 60,
+      sp: (8 + Math.random() * 18) * (Math.random() > 0.5 ? 1 : -1),
+      a: 0.035 + Math.random() * 0.05
+    });
+  }
+}
+
+/* --------------------------------------------------------------- state */
+const S = { START:0, PLAY:1, OVER:2, WIN:3 };
+let state = S.START;
+
+let items = [], parts = [], floats = [];
+let score = 0, lives = 3, combo = 0;
+let spawnT = 0, shake = 0, t = 0, lineIdx = 0, dim = 0, bloom = 0;
+let phase = 0;               // 0 = new moon, 1 = full. eases toward score/GOAL
+
+function reset(){
+  items = []; parts = []; floats = [];
+  score = 0; lives = 3; combo = 0;
+  spawnT = 0.55; shake = 0; lineIdx = 0; dim = 0; bloom = 0;
+  phase = 0;
+  player.x = player.tx = W / 2;
+  player.tilt = 0;
+  paintHUD();
+}
+
+const $ = id => document.getElementById(id);
+function paintHUD(){
+  $('score').innerHTML = 'moonlight<b>' + score + '</b>';
+  document.querySelectorAll('.life').forEach((d, i) => d.classList.toggle('gone', i >= lives));
+}
+function showScreen(id){
+  document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id));
+  $('hud').classList.toggle('on', id === '');
+}
+let toastT = null;
+function toast(txt){
+  const el = $('toast');
+  el.textContent = txt;
+  el.classList.add('on');
+  clearTimeout(toastT);
+  toastT = setTimeout(() => el.classList.remove('on'), 2400);
+}
+
+/* ------------------------------------------------------------ spawning */
+function spawn(){
+  const prog = score / CONFIG.GOAL;
+  const badChance = score < 3 ? 0 : Math.min(0.36, 0.13 + prog * 0.28);
+  const bad = Math.random() < badChance;
+  const bonus = !bad && score > 4 && Math.random() < 0.11;
+  const r = bad ? 16 : bonus ? 17 : 12;
+  const pad = 28 + r;
+  items.push({
+    x: pad + Math.random() * (W - pad * 2),
+    y: -40,
+    r, bad, bonus,
+    vy: H * (0.26 + prog * 0.22) * (0.88 + Math.random() * 0.26) * (bonus ? 0.92 : 1),
+    vx: bad ? (Math.random() - 0.5) * 26 : 0,
+    spin: Math.random() * 6.28,
+    ds: (Math.random() - 0.5) * 2.2
+  });
+}
+function burst(x, y, color, n = 14, power = 1){
+  for (let i = 0; i < n; i++){
+    const a = Math.random() * 6.2832, s = (40 + Math.random() * 150) * power;
+    parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 40,
+                 life: 0.5 + Math.random() * 0.5, r: 1.3 + Math.random() * 2.6, c: color });
+  }
+}
+
+/* ----------------------------------------------------------------- loop */
+let last = performance.now();
+function frame(now){
+  let dt = (now - last) / 1000;
+  last = now;
+  if (dt > 0.05) dt = 0.05;
+  t += dt;
+
+  if (state === S.PLAY) update(dt);
+  else {
+    for (const p of parts){ p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 220 * dt; p.life -= dt; }
+    parts = parts.filter(p => p.life > 0);
+  }
+  // moon phase eases toward the score, so it visibly "fills" after each catch
+  phase += (Math.min(1, score / CONFIG.GOAL) - phase) * Math.min(1, dt * 3.2);
+  if (dim   > 0) dim   = Math.max(0, dim   - dt * 1.6);
+  if (bloom > 0) bloom = Math.max(0, bloom - dt * 0.55);
+  for (const c of clouds){
+    c.x += c.sp * dt;
+    if (c.x - c.w > W) c.x = -c.w;
+    if (c.x + c.w < 0) c.x = W + c.w;
+  }
+  draw();
+  requestAnimationFrame(frame);
+}
+
+function update(dt){
+  player.x += (player.tx - player.x) * Math.min(1, dt * 16);
+  player.x = Math.max(player.w / 2, Math.min(W - player.w / 2, player.x));
+  player.tilt += (((player.tx - player.x) * 0.0035) - player.tilt) * Math.min(1, dt * 10);
+
+  spawnT -= dt;
+  if (spawnT <= 0){
+    spawn();
+    const prog = score / CONFIG.GOAL;
+    spawnT = (0.84 - prog * 0.34) * (0.82 + Math.random() * 0.45);
+  }
+
+  for (const it of items){
+    it.y += it.vy * dt;
+    it.x += it.vx * dt;
+    it.spin += it.ds * dt;
+    if (it.x < it.r || it.x > W - it.r) it.vx *= -1;
+    if (it.dead) continue;
+
+    const hitY = it.y + it.r > player.y - 4 && it.y - it.r < player.y + 40 * SC;
+    const hitX = Math.abs(it.x - player.x) < player.w / 2 + it.r * 0.35;
+    if (!(hitY && hitX)) continue;
+
+    it.dead = true;
+    if (it.bad){
+      lives--; combo = 0; shake = 13; dim = 1;
+      burst(it.x, it.y, '150,140,180', 18, 1.1);
+      beep(96, 0.3, 'sawtooth', 0.18);
+      buzz(70); paintHUD();
+      if (lives <= 0){ gameOver(); return; }
+    } else {
+      const gain = it.bonus ? 3 : 1;
+      score += gain; combo++;
+      burst(it.x, it.y, it.bonus ? '255,214,140' : '255,240,205', it.bonus ? 26 : 15, it.bonus ? 1.5 : 1);
+      floats.push({ x: it.x, y: it.y, life: 0.9, txt: '+' + gain, big: it.bonus });
+      if (it.bonus){
+        [0, 90, 180].forEach((d, i) => setTimeout(() => beep([880, 1108.7, 1318.5][i], 0.3, 'triangle', 0.15), d));
+        bloom = 1; buzz([10, 40, 10]);
+      } else {
+        beep(SCALE[Math.min(SCALE.length - 1, combo - 1)] || 1318, 0.15, 'triangle', 0.15);
+        buzz(9);
+      }
+      paintHUD();
+      const step = Math.floor(score / 4);
+      if (step > lineIdx && lineIdx < CONFIG.LINES.length && score < CONFIG.GOAL){
+        toast(CONFIG.LINES[lineIdx]); lineIdx = step;
+      }
+      if (score >= CONFIG.GOAL){ win(); return; }
+    }
+  }
+  items = items.filter(it => !it.dead && it.y - it.r < H + 70);
+
+  for (const p of parts){ p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 240 * dt; p.life -= dt; }
+  parts = parts.filter(p => p.life > 0);
+  for (const f of floats){ f.y -= 44 * dt; f.life -= dt; }
+  floats = floats.filter(f => f.life > 0);
+  if (shake > 0) shake = Math.max(0, shake - dt * 42);
+}
+
+/* ------------------------------------------------------------- drawing */
+function lerp(a, b, k){ return a + (b - a) * k; }
+function mix(c1, c2, k){
+  return 'rgb(' + Math.round(lerp(c1[0], c2[0], k)) + ',' +
+                  Math.round(lerp(c1[1], c2[1], k)) + ',' +
+                  Math.round(lerp(c1[2], c2[2], k)) + ')';
+}
+function roundRect(x, y, w, h, r){
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+/* the moon, drawn at its current phase — this is the progress bar */
+function drawMoon(){
+  const p = phase * (1 - dim * 0.55);
+  const { x, y, r } = moon;
+
+  // halo grows with the phase
+  const hg = ctx.createRadialGradient(x, y, r * 0.6, x, y, r * (2.6 + p * 2.4 + bloom));
+  hg.addColorStop(0, 'rgba(255,240,205,' + (0.05 + p * 0.22 + bloom * 0.12) + ')');
+  hg.addColorStop(1, 'rgba(255,240,205,0)');
+  ctx.fillStyle = hg;
+  ctx.beginPath(); ctx.arc(x, y, r * (2.6 + p * 2.4 + bloom), 0, 6.2832); ctx.fill();
+
+  // the unlit disc — always faintly there
+  ctx.fillStyle = 'rgba(226,220,245,' + (0.06 + p * 0.05) + ')';
+  ctx.beginPath(); ctx.arc(x, y, r, 0, 6.2832); ctx.fill();
+  ctx.strokeStyle = 'rgba(226,220,245,' + (0.1 + p * 0.14) + ')';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+
+  if (p <= 0.004) return;
+
+  // the lit part: right limb + an elliptical terminator
+  const k = 1 - 2 * p;
+  ctx.save();
+  ctx.shadowColor = 'rgba(255,238,200,.85)';
+  ctx.shadowBlur = 24 + p * 26;
+  ctx.fillStyle = '#fdf3dd';
+  ctx.beginPath();
+  ctx.arc(x, y, r, -Math.PI / 2, Math.PI / 2, false);
+  ctx.ellipse(x, y, r * Math.abs(k), r, 0, Math.PI / 2, -Math.PI / 2, k > 0);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // craters, only once there's enough moon to see them
+  if (p > 0.3){
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, r, -Math.PI / 2, Math.PI / 2, false);
+    ctx.ellipse(x, y, r * Math.abs(k), r, 0, Math.PI / 2, -Math.PI / 2, k > 0);
+    ctx.closePath();
+    ctx.clip();
+    ctx.fillStyle = 'rgba(206,190,164,' + ((p - 0.3) * 0.5) + ')';
+    [[0.30,-0.28,0.20],[-0.16,0.16,0.26],[0.30,0.40,0.14],[-0.34,-0.34,0.12],[0.06,-0.52,0.10]]
+      .forEach(c => { ctx.beginPath(); ctx.arc(x + c[0]*r, y + c[1]*r, c[2]*r, 0, 6.2832); ctx.fill(); });
+    ctx.restore();
+  }
+}
+
+/* falling things */
+function drawSparkle(r, a){
+  ctx.save();
+  ctx.rotate(a);
+  ctx.shadowColor = 'rgba(255,240,200,.95)';
+  ctx.shadowBlur = 16;
+  ctx.fillStyle = '#fff6da';
+  ctx.beginPath();
+  for (let i = 0; i < 4; i++){
+    const ang = i * Math.PI / 2;
+    ctx.lineTo(Math.cos(ang) * r, Math.sin(ang) * r);
+    ctx.quadraticCurveTo(0, 0, Math.cos(ang + Math.PI / 4) * r * 0.22, Math.sin(ang + Math.PI / 4) * r * 0.22);
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+}
+function drawCompact(r, a){                    // the bonus: a highlighter compact, +3
+  ctx.save();
+  ctx.rotate(a * 0.3);
+  ctx.shadowColor = 'rgba(255,210,130,.9)';
+  ctx.shadowBlur = 20;
+  ctx.fillStyle = '#e9c07c';
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, 6.2832); ctx.fill();
+  ctx.fillStyle = '#fff2d4';
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.72, 0, 6.2832); ctx.fill();
+  ctx.fillStyle = '#e9c07c';                   // a crescent pressed into the powder
+  ctx.beginPath(); ctx.arc(r * 0.12, 0, r * 0.44, 0, 6.2832); ctx.fill();
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.beginPath(); ctx.arc(r * 0.34, -r * 0.06, r * 0.4, 0, 6.2832); ctx.fill();
+  ctx.restore();
+}
+function drawSmudge(r, a){
+  ctx.save();
+  ctx.rotate(a);
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 1.9);
+  g.addColorStop(0, 'rgba(96,88,124,.55)');
+  g.addColorStop(1, 'rgba(96,88,124,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(0, 0, r * 1.9, 0, 6.2832); ctx.fill();
+  ctx.fillStyle = '#3b3352';
+  ctx.beginPath();
+  for (let i = 0; i < 9; i++){
+    const ang = (i / 9) * 6.2832;
+    const rr = r * (0.74 + ((i * 53) % 11) / 26);
+    i ? ctx.lineTo(Math.cos(ang) * rr, Math.sin(ang) * rr)
+      : ctx.moveTo(Math.cos(ang) * rr, Math.sin(ang) * rr);
+  }
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(150,140,185,.5)'; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.restore();
+}
+
+/* ------------------------------------------------------------ her ---- */
+function drawLuna(){
+  const bob = Math.sin(t * 2.1) * 2.2;
+  const sway = player.tilt * 26;
+  const lowered = state === S.WIN;      // at the end she lowers the brush and looks up
+
+  ctx.save();
+  ctx.translate(player.x, player.y + bob);
+  ctx.scale(SC, SC);
+
+  /* the light on her brush glows brighter the longer she goes without missing */
+  const brushGlow = 0.35 + Math.min(1, combo / 7) * 0.5 + bloom * 0.3;
+  ctx.save();
+  ctx.rotate(player.tilt * 0.8);
+  const bgl = ctx.createRadialGradient(0, 14, 2, 0, 14, 74);
+  bgl.addColorStop(0, 'rgba(255,240,205,' + (brushGlow * 0.4) + ')');
+  bgl.addColorStop(1, 'rgba(255,240,205,0)');
+  ctx.fillStyle = bgl;
+  ctx.beginPath(); ctx.arc(0, 14, 74, 0, 6.2832); ctx.fill();
+  ctx.restore();
+
+  /* a supplied PNG replaces the whole drawn character */
+  if (ART.luna){
+    const w = 92 * (CONFIG.LUNA_SCALE || 1);
+    const h = w * (ART.luna.naturalHeight / ART.luna.naturalWidth);
+    ctx.save();
+    ctx.rotate(player.tilt * 0.5);
+    if (CONFIG.ART.pixel) ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(ART.luna, -w / 2, -8, w, h);
+    ctx.restore();
+    ctx.restore();
+    return;
+  }
+
+  /* ---- the brush she holds overhead — its fan is the catch surface ---- */
+  ctx.save();
+  ctx.translate(0, 0);
+  ctx.rotate(player.tilt * 0.8 + (lowered ? 0.5 : 0));
+  if (lowered) ctx.translate(38, 96);
+
+  const glow = 0.35 + Math.min(1, combo / 7) * 0.5 + bloom * 0.3;
+  const bg = ctx.createRadialGradient(0, 14, 2, 0, 14, 74);
+  bg.addColorStop(0, 'rgba(255,240,205,' + (glow * 0.4) + ')');
+  bg.addColorStop(1, 'rgba(255,240,205,0)');
+  ctx.fillStyle = bg;
+  ctx.beginPath(); ctx.arc(0, 14, 74, 0, 6.2832); ctx.fill();
+
+  ctx.fillStyle = '#fdf0d6';                                   // bristle fan
+  ctx.beginPath();
+  ctx.moveTo(-46, 22);
+  ctx.quadraticCurveTo(-40, -4, 0, -6);
+  ctx.quadraticCurveTo(40, -4, 46, 22);
+  ctx.quadraticCurveTo(0, 34, -46, 22);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1;
+  for (let i = -36; i <= 36; i += 9){
+    ctx.beginPath(); ctx.moveTo(i, 24); ctx.lineTo(i * 0.82, 0); ctx.stroke();
+  }
+  ctx.fillStyle = '#d9d3e4';                                   // ferrule
+  roundRect(-11, 22, 22, 16, 3); ctx.fill();
+  ctx.fillStyle = CONFIG.DRESS;                                // handle
+  roundRect(-6.5, 36, 13, 30, 5); ctx.fill();
+  ctx.restore();
+
+  /* ---- body ---- */
+  const hairBack = CONFIG.HAIR_COLOR;
+  const headY = 92, headR = 19;
+
+  // hair behind her
+  ctx.fillStyle = hairBack;
+  if (CONFIG.HAIR === 'long' || CONFIG.HAIR === 'wavy'){
+    ctx.beginPath();
+    ctx.moveTo(-headR - 2, headY - 6);
+    ctx.quadraticCurveTo(-headR - 12 - sway * 0.3, headY + 46, -14 - sway * 0.5, headY + 74);
+    ctx.lineTo(15 - sway * 0.5, headY + 74);
+    ctx.quadraticCurveTo(headR + 12 - sway * 0.3, headY + 46, headR + 2, headY - 6);
+    ctx.closePath(); ctx.fill();
+  }
+
+  // dress
+  ctx.fillStyle = CONFIG.DRESS;
+  ctx.beginPath();
+  ctx.moveTo(-13, headY + 18);
+  ctx.lineTo(13, headY + 18);
+  ctx.quadraticCurveTo(20, headY + 46, 25, headY + 72);
+  ctx.quadraticCurveTo(0, headY + 80, -25, headY + 72);
+  ctx.quadraticCurveTo(-20, headY + 46, -13, headY + 18);
+  ctx.closePath(); ctx.fill();
+
+  // legs
+  ctx.fillStyle = CONFIG.SKIN;
+  roundRect(-10, headY + 70, 8, 20, 4); ctx.fill();
+  roundRect(2, headY + 70, 8, 20, 4); ctx.fill();
+
+  // arms reaching up to the handle
+  ctx.strokeStyle = CONFIG.SKIN;
+  ctx.lineWidth = 7; ctx.lineCap = 'round';
+  const handX = lowered ? 24 : 0, handY = lowered ? 150 : 62;
+  ctx.beginPath(); ctx.moveTo(-12, headY + 24); ctx.quadraticCurveTo(-16, headY - 2, handX - 4, handY); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo( 12, headY + 24); ctx.quadraticCurveTo( 16, headY - 2, handX + 4, handY); ctx.stroke();
+
+  // head
+  ctx.fillStyle = CONFIG.SKIN;
+  ctx.beginPath(); ctx.arc(0, headY, headR, 0, 6.2832); ctx.fill();
+
+  // face — closed, happy eyes (lashes) and a small smile
+  ctx.strokeStyle = '#3a2430'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+  const eyeY = lowered ? headY - 1 : headY + 2;
+  ctx.beginPath(); ctx.arc(-7, eyeY + 2, 4.2, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+  ctx.beginPath(); ctx.arc( 7, eyeY + 2, 4.2, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+  ctx.lineWidth = 1.4;                                          // lash flicks
+  ctx.beginPath(); ctx.moveTo(-11.4, eyeY + 0.4); ctx.lineTo(-14, eyeY - 1.4); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo( 11.4, eyeY + 0.4); ctx.lineTo( 14, eyeY - 1.4); ctx.stroke();
+  ctx.lineWidth = 1.8;
+  ctx.beginPath(); ctx.arc(0, headY + 7, 3.6, 0.35, Math.PI - 0.35); ctx.stroke();
+
+  if (CONFIG.BLUSH){
+    ctx.fillStyle = 'rgba(255,140,165,.4)';
+    ctx.beginPath(); ctx.ellipse(-11, headY + 7, 4, 2.6, 0, 0, 6.2832); ctx.fill();
+    ctx.beginPath(); ctx.ellipse( 11, headY + 7, 4, 2.6, 0, 0, 6.2832); ctx.fill();
+  }
+
+  // hair in front
+  ctx.fillStyle = hairBack;
+  ctx.beginPath();
+  if (CONFIG.HAIR === 'bun'){
+    ctx.arc(0, headY - 20, 11, 0, 6.2832); ctx.fill();
+    ctx.beginPath();
+  }
+  ctx.arc(0, headY - 2, headR + 1, Math.PI * 1.02, Math.PI * 1.98);
+  if (CONFIG.HAIR === 'short'){
+    ctx.quadraticCurveTo(headR + 3, headY + 12, headR - 2, headY + 14);
+    ctx.quadraticCurveTo(6, headY + 4, -headR + 2, headY + 14);
+    ctx.quadraticCurveTo(-headR - 3, headY + 12, -headR - 1, headY - 6);
+  } else {
+    ctx.quadraticCurveTo(headR + 4, headY + 6, headR + 1, headY + 4);
+    ctx.quadraticCurveTo(8, headY - 12, -6, headY - 9);
+    ctx.quadraticCurveTo(-headR + 2, headY - 8, -headR - 1, headY + 4);
+  }
+  ctx.closePath(); ctx.fill();
+
+  if (CONFIG.HAIR === 'wavy'){                                  // a couple of loose waves
+    ctx.strokeStyle = hairBack; ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(-headR - 1, headY + 10);
+    ctx.quadraticCurveTo(-headR - 12, headY + 40, -headR - 2, headY + 62);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(headR + 1, headY + 10);
+    ctx.quadraticCurveTo(headR + 12, headY + 40, headR + 2, headY + 62);
+    ctx.stroke();
+  }
+
+  // moonlight rim down her left side
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.fillStyle = 'rgba(210,225,255,' + (0.05 + phase * 0.09) + ')';
+  ctx.beginPath(); ctx.ellipse(-16, headY + 30, 12, 74, 0.1, 0, 6.2832); ctx.fill();
+  ctx.globalCompositeOperation = 'source-over';
+
+  ctx.restore();
+}
+
+/* ------------------------------------------------------------ scene --- */
+function draw(){
+  ctx.save();
+  if (shake > 0) ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+
+  // the sky warms and lifts as the moon fills
+  const p = phase;
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0,    mix([10, 7, 21],   [26, 22, 58],  p));
+  g.addColorStop(0.5,  mix([16, 11, 32],  [38, 27, 70],  p));
+  g.addColorStop(1,    mix([28, 17, 44],  [62, 40, 84],  p));
+  ctx.fillStyle = g;
+  ctx.fillRect(-30, -30, W + 60, H + 60);
+
+  for (const s of stars){
+    ctx.globalAlpha = s.a * (0.55 + 0.45 * Math.sin(t * s.sp + s.tw)) * (0.6 + p * 0.5);
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, 6.2832); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  drawMoon();
+
+  // drifting cloud bands, lit from the moon
+  for (const c of clouds){
+    const cg = ctx.createLinearGradient(c.x - c.w / 2, 0, c.x + c.w / 2, 0);
+    cg.addColorStop(0,   'rgba(190,175,225,0)');
+    cg.addColorStop(0.5, 'rgba(190,175,225,' + (c.a * (0.5 + p)) + ')');
+    cg.addColorStop(1,   'rgba(190,175,225,0)');
+    ctx.fillStyle = cg;
+    ctx.beginPath();
+    ctx.ellipse(c.x, c.y, c.w / 2, c.h / 2, 0, 0, 6.2832);
+    ctx.fill();
+  }
+
+  for (const it of items){
+    ctx.save();
+    ctx.translate(it.x, it.y);
+    if (it.bad)         ART.smudge  ? sprite(ART.smudge,  it.r * 2.8, it.spin) : drawSmudge(it.r, it.spin);
+    else if (it.bonus)  ART.compact ? sprite(ART.compact, it.r * 2.4, it.spin * 0.3) : drawCompact(it.r, it.spin);
+    else                ART.sparkle ? sprite(ART.sparkle, it.r * 3.0, it.spin) : drawSparkle(it.r, it.spin);
+    ctx.restore();
+  }
+
+  drawLuna();
+
+  for (const p2 of parts){
+    ctx.globalAlpha = Math.max(0, p2.life);
+    ctx.fillStyle = 'rgb(' + p2.c + ')';
+    ctx.beginPath(); ctx.arc(p2.x, p2.y, p2.r, 0, 6.2832); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  ctx.textAlign = 'center';
+  for (const f of floats){
+    ctx.globalAlpha = Math.max(0, f.life / 0.9);
+    ctx.font = (f.big ? '800 20px' : '800 15px') + ' Nunito, sans-serif';
+    ctx.fillStyle = f.big ? '#ffd68c' : '#fff0cd';
+    ctx.fillText(f.txt, f.x, f.y);
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+
+  if (dim > 0){                                   // a smudge dulls everything for a beat
+    ctx.fillStyle = 'rgba(30,22,50,' + (dim * 0.3) + ')';
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
+/* ---------------------------------------------------------------- input */
+function moveTo(x){ if (state === S.PLAY) player.tx = x; }
+cv.addEventListener('touchstart', e => moveTo(e.touches[0].clientX), { passive:true });
+cv.addEventListener('touchmove',  e => moveTo(e.touches[0].clientX), { passive:true });
+cv.addEventListener('mousemove',  e => moveTo(e.clientX));
+window.addEventListener('keydown', e => {
+  if (state !== S.PLAY) return;
+  if (e.key === 'ArrowLeft')  player.tx = Math.max(0, player.tx - 46);
+  if (e.key === 'ArrowRight') player.tx = Math.min(W, player.tx + 46);
+});
+document.addEventListener('gesturestart', e => e.preventDefault());
+document.addEventListener('dblclick', e => e.preventDefault());
+
+/* ------------------------------------------------------------------ flow */
+function start(){
+  audio(); reset();
+  state = S.PLAY;
+  showScreen('');
+}
+function gameOver(){
+  state = S.OVER;
+  $('overLine').innerHTML = 'You got <b style="color:var(--gold)">' + score + '</b> of ' +
+                            CONFIG.GOAL + '. ' + CONFIG.OVER_LINE;
+  beep(196, 0.3, 'sine', 0.14);
+  setTimeout(() => beep(147, 0.4, 'sine', 0.12), 130);
+  showScreen('s-over');
+}
+function win(){
+  state = S.WIN;
+  bloom = 1.6;
+  buzz([12, 60, 12, 60, 22]);
+  [0, 130, 260, 430].forEach((d, i) =>
+    setTimeout(() => beep([659.25, 783.99, 987.77, 1318.5][i], 0.5, 'triangle', 0.15), d));
+  for (let i = 0; i < 6; i++){
+    setTimeout(() => burst(Math.random() * W, H * (0.2 + Math.random() * 0.45), '255,240,205', 26, 1.5), i * 150);
+  }
+  setTimeout(() => showScreen('s-win'), 1100);     // let her see the full moon first
+}
+
+$('playBtn').onclick  = start;
+$('retryBtn').onclick = start;
+
+/* ----------------------------------------------------- the last beat */
+/* No question, no yes/no. She taps the moon, the line lands, and if a
+   number is set WhatsApp opens with the message already typed.          */
+$('doneBtn').onclick = () => {
+  burst(W / 2, H * 0.5, '255,240,205', 44, 1.9);
+  bloom = 1.8;
+  [0, 110, 220].forEach((d, i) =>
+    setTimeout(() => beep([659.25, 830.6, 987.77][i], 0.4, 'triangle', 0.16), d));
+  buzz([14, 50, 14]);
+  $('answers').style.display = 'none';
+  $('reply').innerHTML = CONFIG.END_REPLY;
+  $('reply').classList.add('on');
+  const num = String(CONFIG.WHATSAPP || '').replace(/\D/g, '');
+  if (num.length >= 8){                      // a half-filled number never fires
+    setTimeout(() => {
+      window.location.href = 'https://wa.me/' + num +
+        '?text=' + encodeURIComponent(CONFIG.WHATSAPP_TEXT);
+    }, 2400);                                // let her read the line first
+  }
+};
+
+/* -------------------------------------------------------------- boot */
+$('startTitle').textContent = CONFIG.NAME ? 'hey, ' + CONFIG.NAME + '.' : 'hey, you.';
+$('overTitle').textContent  = CONFIG.OVER_TITLE;
+$('winTitle').textContent   = CONFIG.WIN_TITLE;
+$('winBody').textContent    = CONFIG.WIN_BODY;
+$('doneBtn').textContent    = CONFIG.END_LABEL;
+
+document.addEventListener('visibilitychange', () => { last = performance.now(); });
+
+resize();
+reset();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
